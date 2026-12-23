@@ -79,6 +79,8 @@ static bool dShowMovies;
 static bool DeviceLost = false;
 static char textureFilter; // 1 - auto, 2 - force
 
+static bool keepAspectRatio = false;
+
 static DDSURFACEDESC surfaceDesc;
 static DDSURFACEDESC mveDesc;
 static D3DSURFACE_DESC movieDesc;
@@ -298,10 +300,32 @@ static void ResetDevice(bool create) {
 		ShaderVertices[3]
 	};
 
-	shaderVertices[1].y = (float)gHeight - 0.5f;
-	shaderVertices[2].x = (float)gWidth - 0.5f;
-	shaderVertices[3].y = (float)gHeight - 0.5f;
-	shaderVertices[3].x = (float)gWidth - 0.5f;
+	float leftX = -0.5f;
+	float rightX = (float)gWidth - 0.5f;
+	float topY = -0.5f;
+	float bottomY = (float)gHeight - 0.5f;
+
+	if (keepAspectRatio && ResHeight > 0 && gHeight > 0) {
+		float gameAspect = (float)ResWidth / (float)ResHeight;
+		float winAspect = (float)gWidth / (float)gHeight;
+
+		if (winAspect > gameAspect) {
+			float targetWidth = (float)gHeight * gameAspect;
+			float offsetX = ((float)gWidth - targetWidth) * 0.5f;
+			leftX += offsetX;
+			rightX -= offsetX;
+		} else if (winAspect < gameAspect) {
+			float targetHeight = (float)gWidth / gameAspect;
+			float offsetY = ((float)gHeight - targetHeight) * 0.5f;
+			topY += offsetY;
+			bottomY -= offsetY;
+		}
+	}
+
+	shaderVertices[0].x = leftX;   shaderVertices[0].y = topY;
+	shaderVertices[1].x = leftX;   shaderVertices[1].y = bottomY;
+	shaderVertices[2].x = rightX;  shaderVertices[2].y = topY;
+	shaderVertices[3].x = rightX;  shaderVertices[3].y = bottomY;
 
 	d3d9Device->CreateVertexBuffer(4 * sizeof(VertexFormat), D3DUSAGE_WRITEONLY | (software ? D3DUSAGE_SOFTWAREPROCESSING : 0), _VERTEXFORMAT, D3DPOOL_DEFAULT, &vertexSfallRes, 0);
 	vertexSfallRes->Lock(0, 0, &vertexPointer, 0);
@@ -416,6 +440,8 @@ static void Refresh() {
 	d3d9Device->SetStreamSource(0, vertexSfallRes, 0, sizeof(VertexFormat));
 	d3d9Device->SetRenderTarget(0, backBuffer);
 
+if (keepAspectRatio) d3d9Device->Clear(0, NULL, D3DCLEAR_TARGET, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0);
+
 	d3d9Device->DrawPrimitive(D3DPT_TRIANGLESTRIP, 0, 2); // render square with a texture image (mainTexD/sTex1/sTex2) to the backBuffer
 	DrawFPS();
 
@@ -453,10 +479,11 @@ void Graphics::SetMovieTexture(bool state) {
 		ShaderVertices[3]
 	};
 
-	shaderVertices[1].y = (float)gHeight - 0.5f;
-	shaderVertices[2].x = (float)gWidth - 0.5f;
-	shaderVertices[3].y = (float)gHeight - 0.5f;
-	shaderVertices[3].x = (float)gWidth - 0.5f;
+shaderVertices[1].y = (float)gHeight - 0.5f;
+shaderVertices[2].x = (float)gWidth - 0.5f;
+shaderVertices[3].y = (float)gHeight - 0.5f;
+shaderVertices[3].x = (float)gWidth - 0.5f;
+
 
 	bool subtitleShow = (fo::var::subtitleList != nullptr);
 
@@ -1288,6 +1315,9 @@ void Graphics::init() {
 		}
 
 		textureFilter = IniReader::GetConfigInt("Graphics", "TextureFilter", 1);
+
+		keepAspectRatio = IniReader::GetConfigInt("Graphics", "KeepAspectRatio", 0) != 0;
+
 		dlogr(" Done", DL_INIT);
 
 		dShowMovies = Movies::DirectShowMovies();
